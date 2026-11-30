@@ -19,7 +19,6 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
 import io.netty.handler.codec.DecoderResult;
-import io.netty.handler.codec.DecoderException;
 import io.netty.handler.codec.PrematureChannelClosureException;
 import io.netty.util.CharsetUtil;
 import org.junit.jupiter.api.Test;
@@ -669,7 +668,8 @@ public class HttpResponseDecoderTest {
         assertTrue(channel.writeInbound(Unpooled.copiedBuffer(responseStr, CharsetUtil.US_ASCII)));
         HttpResponse response = channel.readInbound();
         assertTrue(response.decoderResult().isFailure());
-        assertThat(response.decoderResult().cause()).isInstanceOf(DecoderException.class);
+        org.assertj.core.api.Assertions.assertThat(response.decoderResult().cause())
+                .isInstanceOf(ContentLengthNotAllowedException.class);
         assertFalse(channel.finish());
     }
 
@@ -702,7 +702,8 @@ public class HttpResponseDecoderTest {
         assertTrue(channel.writeInbound(Unpooled.copiedBuffer(responseStr, CharsetUtil.US_ASCII)));
         HttpResponse response = channel.readInbound();
         assertTrue(response.decoderResult().isFailure());
-        assertThat(response.decoderResult().cause()).isInstanceOf(DecoderException.class);
+        org.assertj.core.api.Assertions.assertThat(response.decoderResult().cause())
+                .isInstanceOf(TransferEncodingNotAllowedException.class);
         assertFalse(channel.finish());
     }
 
