@@ -18,8 +18,10 @@ package io.netty.handler.codec.http.multipart;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufAllocator;
 import io.netty.buffer.Unpooled;
+import io.netty.handler.codec.http.DefaultHttpHeaders;
 import io.netty.handler.codec.http.DefaultHttpRequest;
 import io.netty.handler.codec.http.DefaultFullHttpRequest;
+import io.netty.handler.codec.http.FullHttpRequest;
 import io.netty.handler.codec.http.HttpConstants;
 import io.netty.handler.codec.http.HttpContent;
 import io.netty.handler.codec.http.HttpMethod;
@@ -31,6 +33,7 @@ import io.netty.handler.codec.http.multipart.HttpPostRequestEncoder.ErrorDataEnc
 import io.netty.util.CharsetUtil;
 import io.netty.util.internal.StringUtil;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -42,7 +45,9 @@ import static io.netty.handler.codec.http.HttpHeaderNames.CONTENT_LENGTH;
 import static io.netty.handler.codec.http.HttpHeaderNames.CONTENT_TRANSFER_ENCODING;
 import static io.netty.handler.codec.http.HttpHeaderNames.CONTENT_TYPE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -467,5 +472,39 @@ public class HttpPostRequestEncoderTest {
 
         assertTrue(encoder.isEndOfInput());
         encoder.cleanFiles();
+    }
+
+    @Test
+    public void testCopyAndRetainedDuplicateReleaseContentWhenWrappedRequestLineIsInvalid() throws Exception {
+        HttpRequest request = new DefaultHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.POST,
+                "/bad path", new DefaultHttpHeaders(), false);
+        HttpPostRequestEncoder encoder = new HttpPostRequestEncoder(request, false);
+        encoder.addBodyAttribute("x", "hello");
+        final FullHttpRequest wrapped = assertInstanceOf(FullHttpRequest.class, encoder.finalizeRequest());
+        try {
+            assertThrows(IllegalArgumentException.class, new Executable() {
+                @Override
+                public void execute() {
+                    wrapped.copy();
+                }
+            });
+            assertThrows(IllegalArgumentException.class, new Executable() {
+                @Override
+                public void execute() {
+                    wrapped.retainedDuplicate();
+                }
+            });
+            assertEquals(1, wrapped.refCnt());
+
+            wrapped.setUri("/valid");
+            wrapped.copy().release();
+            FullHttpRequest duplicate = wrapped.retainedDuplicate();
+            assertEquals(2, wrapped.refCnt());
+            duplicate.release();
+            assertEquals(1, wrapped.refCnt());
+        } finally {
+            wrapped.release();
+            encoder.cleanFiles();
+        }
     }
 }

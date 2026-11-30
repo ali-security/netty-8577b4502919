@@ -54,7 +54,15 @@ public class DefaultFullHttpRequest extends DefaultHttpRequest implements FullHt
 
     public DefaultFullHttpRequest(HttpVersion httpVersion, HttpMethod method, String uri,
             ByteBuf content, HttpHeaders headers, HttpHeaders trailingHeader) {
-        super(httpVersion, method, uri, headers);
+        this(httpVersion, method, uri, content, headers, trailingHeader, true);
+    }
+
+    /**
+     * Create a full HTTP response with the given HTTP version, method, URI, contents, and header and trailer objects.
+     */
+    public DefaultFullHttpRequest(HttpVersion httpVersion, HttpMethod method, String uri,
+            ByteBuf content, HttpHeaders headers, HttpHeaders trailingHeader, boolean validateRequestLine) {
+        super(httpVersion, method, uri, headers, validateRequestLine);
         this.content = checkNotNull(content, "content");
         this.trailingHeader = checkNotNull(trailingHeader, "trailingHeader");
     }
@@ -128,7 +136,7 @@ public class DefaultFullHttpRequest extends DefaultHttpRequest implements FullHt
 
     @Override
     public FullHttpRequest copy() {
-        return replace(content().copy());
+        return replaceAndReleaseOnFailure(content().copy());
     }
 
     @Override
@@ -138,7 +146,7 @@ public class DefaultFullHttpRequest extends DefaultHttpRequest implements FullHt
 
     @Override
     public FullHttpRequest retainedDuplicate() {
-        return replace(content().retainedDuplicate());
+        return replaceAndReleaseOnFailure(content().retainedDuplicate());
     }
 
     @Override
@@ -147,6 +155,19 @@ public class DefaultFullHttpRequest extends DefaultHttpRequest implements FullHt
                 headers().copy(), trailingHeaders().copy());
         request.setDecoderResult(decoderResult());
         return request;
+    }
+
+    private FullHttpRequest replaceAndReleaseOnFailure(ByteBuf content) {
+        boolean success = false;
+        try {
+            FullHttpRequest request = replace(content);
+            success = true;
+            return request;
+        } finally {
+            if (!success) {
+                content.release();
+            }
+        }
     }
 
     @Override
